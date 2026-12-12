@@ -286,7 +286,6 @@ class TapService : AccessibilityService() {
     private fun solveClick() {
         if (busy) { stopFlag = true; toast("Stopping..."); return }
         val sp = Prefs.sp(this)
-        if (!sp.contains("x1")) { toast("First calibrate: tap CAL"); startCalibration(); return }
         busy = true
         stopFlag = false
         Thread {
@@ -294,28 +293,51 @@ class TapService : AccessibilityService() {
         }.start()
     }
 
+    private fun captureClean(): Bitmap? {
+        ui.post { bubble?.visibility = View.INVISIBLE }
+        Thread.sleep(250)
+        val b = capture()
+        ui.post { bubble?.visibility = View.VISIBLE }
+        return b
+    }
+
     private fun loop(sp: SharedPreferences) {
         val n = sp.getInt("n", 8)
         val bombs = sp.getInt("bombs", 10)
         val auto = sp.getBoolean("auto", true)
-        val x1 = sp.getFloat("x1", 0f)
-        val y1 = sp.getFloat("y1", 0f)
-        val x2 = sp.getFloat("x2", 0f)
-        val y2 = sp.getFloat("y2", 0f)
-        val sx = (x2 - x1) / (n - 1)
-        val sy = (y2 - y1) / (n - 1)
-        val rad = minOf(sx, sy) * 0.3f
+        var grid: GridFinder.Grid? = null
 
         hideHints()
         Thread.sleep(350)
 
         for (round in 0 until 100) {
             if (stopFlag) return
-            val bmp = capture()
+            val bmp = captureClean()
             if (bmp == null) { toast("Couldn't take a screenshot, try again"); return }
-            val g = BoardReader.read(bmp, n, x1, y1, x2, y2)
-            fun cx(i: Int) = x1 + sx * (i % n)
-            fun cy(i: Int) = y1 + sy * (i / n)
+
+            val gr: GridFinder.Grid
+            val cached = grid
+            if (cached != null) {
+                gr = cached
+            } else {
+                val manual = if (sp.contains("x1"))
+                    GridFinder.Grid(sp.getFloat("x1", 0f), sp.getFloat("y1", 0f), sp.getFloat("x2", 0f), sp.getFloat("y2", 0f))
+                else null
+                val f = GridFinder.find(bmp, n) ?: manual
+                if (f == null) {
+                    toast("Couldn't find a $n x $n board on screen. Check the grid size in the app, or use CAL.")
+                    return
+                }
+                grid = f
+                gr = f
+            }
+            val sx = (gr.x2 - gr.x1) / (n - 1)
+            val sy = (gr.y2 - gr.y1) / (n - 1)
+            val rad = minOf(sx, sy) * 0.3f
+            fun cx(i: Int) = gr.x1 + sx * (i % n)
+            fun cy(i: Int) = gr.y1 + sy * (i / n)
+
+            val g = BoardReader.read(bmp, n, gr.x1, gr.y1, gr.x2, gr.y2)
             if (g.all { it < 0 }) {
                 toast("Board is still closed. Open 2 or 3 boxes yourself first, then tap GO.")
                 return
@@ -328,16 +350,15 @@ class TapService : AccessibilityService() {
                 }
                 showMarks(dbg, rad)
                 toast("Dark circles = numbers I read, light ? = closed boxes. Check them against the game.")
-                Thread.sleep(4500)
+                Thread.sleep(3500)
                 hideHints()
                 Thread.sleep(300)
             }
             val res = Solver.solve(n, g, bombs)
             if (!res.ok) {
-                toast("Can't make sense of the board. Check grid size/bombs, or tap CAL.")
+                toast("Can't make sense of the board. Check grid size/bombs.")
                 return
             }
-
             if (round == 0) toast("Closed: ${res.unknownLeft}, sure-safe: ${res.safe.size}, sure-bombs: ${res.mines.size}")
             if (res.unknownLeft == 0) { toast("Board finished!"); return }
             if (res.safe.isEmpty() && res.guess < 0) {

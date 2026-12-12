@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         root.addView(text("Bubble"))
         root.addView(button("Show bubble") { bubble(true) })
         root.addView(button("Hide bubble (OFF)") { bubble(false) })
-        root.addView(text("You can also add the 'Solver bubble' tile to your Quick Settings panel to switch it on/off from anywhere.\n\nOpen the game, tap CAL on the bubble, tap the centre of the top-left box, then the bottom-right box. After that tap GO whenever you want it to play."))
+        root.addView(text("You can also add the 'Solver bubble' tile to your Quick Settings panel to switch it on/off from anywhere.\n\nHow to play: open the game, open 2 or 3 boxes yourself, then tap GO on the bubble. It finds the board by itself. CAL is only a backup if it says it can't find the board."))
 
         setContentView(ScrollView(this).apply { addView(root) })
     }
