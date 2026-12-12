@@ -41,6 +41,7 @@ class HintView(ctx: Context) : View(ctx) {
             p.color = when (m.kind) {
                 0 -> Color.argb(210, 0, 190, 80)
                 1 -> Color.argb(210, 230, 30, 30)
+                3 -> Color.argb(200, 70, 70, 90)
                 else -> Color.argb(230, 255, 150, 0)
             }
             c.drawCircle(m.x, m.y, radius, p)
@@ -108,7 +109,7 @@ class TapService : AccessibilityService() {
     fun tap(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 60))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
             .build()
         val latch = CountDownLatch(1)
         var ok = false
@@ -312,14 +313,26 @@ class TapService : AccessibilityService() {
             val bmp = capture()
             if (bmp == null) { toast("Couldn't take a screenshot, try again"); return }
             val g = BoardReader.read(bmp, n, x1, y1, x2, y2)
+            fun cx(i: Int) = x1 + sx * (i % n)
+            fun cy(i: Int) = y1 + sy * (i / n)
+            if (g.all { it < 0 }) {
+                toast("Board is still closed. Open 2 or 3 boxes yourself first, then tap GO.")
+                return
+            }
+            if (round == 0) {
+                val dbg = ArrayList<Mark>()
+                for (i in g.indices) if (g[i] >= 0) dbg.add(Mark(cx(i), cy(i), 3, g[i].toString()))
+                showMarks(dbg, rad)
+                toast("Reading the board. The gray numbers are what I see. They should match the game.")
+                Thread.sleep(2500)
+                hideHints()
+                Thread.sleep(300)
+            }
             val res = Solver.solve(n, g, bombs)
             if (!res.ok) {
                 toast("Can't make sense of the board. Check grid size/bombs, or tap CAL.")
                 return
             }
-
-            fun cx(i: Int) = x1 + sx * (i % n)
-            fun cy(i: Int) = y1 + sy * (i / n)
 
             if (res.unknownLeft == 0) { toast("Board finished!"); return }
             if (res.safe.isEmpty() && res.guess < 0) {
@@ -329,9 +342,10 @@ class TapService : AccessibilityService() {
             }
             if (res.safe.isNotEmpty()) {
                 if (auto) {
+                    toast("Tapping ${minOf(8, res.safe.size)} safe box(es)")
                     for (i in res.safe.take(8)) {
                         if (stopFlag) return
-                        tap(cx(i), cy(i))
+                        if (!tap(cx(i), cy(i))) { toast("Tap didn't go through. Is Accessibility still ON?"); return }
                         Thread.sleep(160)
                     }
                     Thread.sleep(600)
