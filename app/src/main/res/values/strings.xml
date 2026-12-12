@@ -1,0 +1,3 @@
+<resources>
+    <string name="acc_desc">Reads the Minesweeper board on screen and taps the safe boxes. Only used by Minesweeper Solver.</string>
+</resources>
