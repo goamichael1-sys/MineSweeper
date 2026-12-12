@@ -42,6 +42,7 @@ class HintView(ctx: Context) : View(ctx) {
                 0 -> Color.argb(210, 0, 190, 80)
                 1 -> Color.argb(210, 230, 30, 30)
                 3 -> Color.argb(200, 70, 70, 90)
+                4 -> Color.argb(150, 130, 130, 150)
                 else -> Color.argb(230, 255, 150, 0)
             }
             c.drawCircle(m.x, m.y, radius, p)
@@ -321,10 +322,13 @@ class TapService : AccessibilityService() {
             }
             if (round == 0) {
                 val dbg = ArrayList<Mark>()
-                for (i in g.indices) if (g[i] >= 0) dbg.add(Mark(cx(i), cy(i), 3, g[i].toString()))
+                for (i in g.indices) {
+                    if (g[i] >= 0) dbg.add(Mark(cx(i), cy(i), 3, g[i].toString()))
+                    else dbg.add(Mark(cx(i), cy(i), 4, "?"))
+                }
                 showMarks(dbg, rad)
-                toast("Reading the board. The gray numbers are what I see. They should match the game.")
-                Thread.sleep(2500)
+                toast("Dark circles = numbers I read, light ? = closed boxes. Check them against the game.")
+                Thread.sleep(4500)
                 hideHints()
                 Thread.sleep(300)
             }
@@ -334,6 +338,7 @@ class TapService : AccessibilityService() {
                 return
             }
 
+            if (round == 0) toast("Closed: ${res.unknownLeft}, sure-safe: ${res.safe.size}, sure-bombs: ${res.mines.size}")
             if (res.unknownLeft == 0) { toast("Board finished!"); return }
             if (res.safe.isEmpty() && res.guess < 0) {
                 toast("Only bombs left. You cleared it!")

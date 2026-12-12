@@ -33,18 +33,31 @@ object BoardReader {
             lum[i] = (bgR[i] + bgG[i]) / 2f
         }
 
-        val mn = lum.min()
-        val mx = lum.max()
-        val allUnrevealed = (mx - mn) < 12f
-        val thr = (mn + mx) / 2f
+        // robust 2-means on brightness: hidden boxes are slightly darker/purpler than opened ones
+        val sorted = lum.sorted()
+        var c1 = sorted[(sorted.size * 0.1f).toInt()]
+        var c2 = sorted[((sorted.size * 0.9f).toInt()).coerceAtMost(sorted.size - 1)]
+        if (c2 - c1 >= 6f) {
+            for (it in 0 until 12) {
+                var s1 = 0f; var n1 = 0; var s2 = 0f; var n2 = 0
+                for (v in lum) {
+                    if (Math.abs(v - c1) <= Math.abs(v - c2)) { s1 += v; n1++ } else { s2 += v; n2++ }
+                }
+                if (n1 > 0) c1 = s1 / n1
+                if (n2 > 0) c2 = s2 / n2
+            }
+        }
+        val separated = (c2 - c1) >= 10f
+        val thr = (c1 + c2) / 2f
+        val mean = lum.average().toFloat()
 
         val out = IntArray(n * n) { -1 }
-        if (allUnrevealed) return out
+        if (!separated && mean < 236f) return out  // everything still hidden
 
         val half = (0.26f * step).toInt().coerceAtLeast(3)
         for (r in 0 until n) for (c in 0 until n) {
             val i = r * n + c
-            if (lum[i] <= thr) continue  // unrevealed
+            if (separated && lum[i] <= thr) continue  // unrevealed
             val cx = x1 + sx * c
             val cy = y1 + sy * r
             var maxD = 0
